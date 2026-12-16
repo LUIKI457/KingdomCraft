@@ -1,35 +1,39 @@
-(() => {
- const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
- const cfg=window.KINGDOM_CONFIG||{};
- const menu=$('#menuToggle'),nav=$('#mainNav');
- menu?.addEventListener('click',()=>{const open=nav.classList.toggle('open');menu.setAttribute('aria-expanded',String(open));menu.setAttribute('aria-label',open?'Fechar menu':'Abrir menu')});
- $$('#mainNav a').forEach(a=>a.addEventListener('click',()=>{nav.classList.remove('open');menu?.setAttribute('aria-expanded','false')}));
- let toastTimer;function toast(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2600)}
- const names={mapa:['MAPA DO REINO','Um mapa para imaginar sua próxima expedição pelo reino.'],picareta:['PICARETA','Ferramenta essencial para quem gosta de explorar e construir.'],pocao:['POÇÃO','Uma poção misteriosa para sua próxima aventura.'],encantamento:['LIVRO DE ENCANTAMENTO','Conhecimento antigo guardado entre páginas.'],bau:['BAÚ MISTERIOSO','Uma surpresa esperando para ser descoberta.'],cristal:['CRISTAL RARO','Um item brilhante para completar sua coleção.']};
- function chooseItem(id){const v=names[id]||names.mapa;$('#itemDetail').innerHTML='<b>'+v[0]+'</b><span>'+v[1]+'</span>';$('#modalDetail').innerHTML='<b>'+v[0]+'</b><p>'+v[1]+'</p>';$$('[data-item]').forEach(b=>b.classList.toggle('selected',b.dataset.item===id));$$('.market-item').forEach(b=>b.classList.toggle('active',b.dataset.item===id))}
- $$('[data-item]').forEach(b=>b.addEventListener('click',()=>chooseItem(b.dataset.item)));
- const modal=$('#marketModal');function openModal(){modal.classList.add('open');modal.setAttribute('aria-hidden','false');document.body.style.overflow='hidden';chooseItem('mapa');$('.modal-close').focus()}
- function closeModal(){modal.classList.remove('open');modal.setAttribute('aria-hidden','true');document.body.style.overflow=''}
- $('#openMarket')?.addEventListener('click',openModal);$('#openInventory')?.addEventListener('click',openModal);
- $$('[data-close]').forEach(b=>b.addEventListener('click',closeModal));document.addEventListener('keydown',e=>{if(e.key==='Escape'&&modal.classList.contains('open'))closeModal()});
- async function joinServer(){const address=String(cfg.serverAddress||'').trim();if(!address){toast('ENDEREÇO DO SERVIDOR AINDA NÃO CONFIGURADO');return}try{await navigator.clipboard.writeText(address);toast('IP COPIADO: '+address)}catch(_){toast('IP DO SERVIDOR: '+address)}}
- $$('[data-action="join"]').forEach(b=>b.addEventListener('click',joinServer));
- const state=$('#serverState'),address=String(cfg.serverAddress||'').trim();
- if(address){state.textContent='● VERIFICANDO SERVIDOR';fetch('https://api.mcsrvstat.us/3/'+encodeURIComponent(address)).then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>{state.textContent=d.online?'● ONLINE · '+(d.players?.online??0)+' JOGADORES':'● OFFLINE';}).catch(()=>{state.textContent='● STATUS INDISPONÍVEL'})}
- else state.textContent='● CONFIGURAÇÃO PENDENTE';
- const form=$('#applicationForm'),status=$('#formStatus'),submit=$('#submitButton');
- function message(t,k){status.textContent=t;status.className='form-status '+(k||'')}
- form?.addEventListener('submit',async e=>{e.preventDefault();message('','');if(!form.reportValidity()){message('Confira os campos obrigatórios.','error');return}
- const url=String(cfg.supabaseUrl||'').replace(/\/$/,''),key=String(cfg.supabaseAnonKey||'');
- if(!url||!key){message('Inscrições indisponíveis: a equipe ainda precisa conectar o banco de dados.','error');return}
- const nick=form.elements.playerName.value.trim(),about=form.elements.about.value.trim();
- if(!/^[A-Za-z0-9_]{3,16}$/.test(nick)){message('Nick inválido. Use de 3 a 16 letras, números ou _.','error');form.elements.playerName.focus();return}
- if(!about||about.length>400){message('Conte um pouco sobre você (até 400 caracteres).','error');return}
- const payload={minecraft_nick:nick,discord:form.elements.discord.value.trim()||null,about,status:'pending',rules_accepted:form.elements.rulesAccepted.checked};
- submit.disabled=true;submit.textContent='ENVIANDO...';
- try{const r=await fetch(url+'/rest/v1/'+encodeURIComponent(cfg.applicationsTable||'applications'),{method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify(payload)});if(!r.ok){let d={};try{d=await r.json()}catch(_){}throw Error(d.message||d.details||'O banco recusou a inscrição. Confira a configuração do Supabase.')}
- form.reset();message('INSCRIÇÃO ENVIADA! Sua solicitação está pendente de análise.','success')
- }catch(err){message(err.message||'Não foi possível enviar. Tente novamente.','error')}
- finally{submit.disabled=false;submit.innerHTML='ENVIAR INSCRIÇÃO <span>→</span>'}
- });
+(()=>{'use strict';
+const cfg=window.KINGDOM_CONFIG||{},$=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const toast=m=>{const e=$('#toast');e.textContent=m;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),2800)};
+const client=window.supabase?.createClient&&cfg.supabaseUrl&&cfg.supabaseAnonKey?window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey):null;
+let session=null,signup=false;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=s=>s?new Date(s).toLocaleDateString('pt-BR'):'';
+const modal=$('#authModal'),authOpen=()=>{modal.classList.add('open');modal.setAttribute('aria-hidden','false')},authClose=()=>{modal.classList.remove('open');modal.setAttribute('aria-hidden','true')};
+$('#menuToggle')?.addEventListener('click',()=>$('#mainNav').classList.toggle('open'));
+$$('#mainNav a').forEach(a=>a.addEventListener('click',()=>$('#mainNav').classList.remove('open')));
+$('#authOpen')?.addEventListener('click',authOpen);$('#accountAction')?.addEventListener('click',()=>session?signOut():authOpen());$$('[data-auth-close]').forEach(x=>x.addEventListener('click',authClose));
+function setAuthUI(){const label=session?.user?.email||'VOCÊ AINDA NÃO ENTROU';$('#accountLabel').textContent=label;$('#accountHint').textContent=session?'Conta conectada. Você pode usar os registros do reino.':'Entre para criar guildas, registrar terras e negociar.';$('#accountAction').textContent=session?'SAIR DA CONTA':'ENTRAR / CRIAR CONTA ↗';$('#authOpen').textContent=session?'MINHA CONTA':'ENTRAR ↗'}
+$('#authSwitch').addEventListener('click',()=>{signup=!signup;$('#authTitle').textContent=signup?'CRIAR CONTA':'ENTRE NO REINO';$('#authIntro').textContent=signup?'Use um e-mail válido. A confirmação pode ser solicitada.':'Entre ou crie uma conta para participar da comunidade.';$('#authSubmit').textContent=signup?'CRIAR CONTA':'ENTRAR';$('#authSwitch').textContent=signup?'Já tem conta? Entrar':'Ainda não tem conta? Criar conta'});
+$('#authForm').addEventListener('submit',async e=>{e.preventDefault();if(!client){$('#authStatus').textContent='Conexão do Supabase ainda não está pronta.';return}const f=new FormData(e.currentTarget),email=f.get('email'),password=f.get('password');$('#authSubmit').disabled=true;try{const r=signup?await client.auth.signUp({email,password}):await client.auth.signInWithPassword({email,password});if(r.error)throw r.error;if(signup&&!r.data.session){$('#authStatus').textContent='Conta criada. Verifique seu e-mail para confirmar o acesso.'}else{session=r.data.session;setAuthUI();authClose();toast(signup?'Conta criada! Bem-vindo ao reino.':'Entrada realizada. Bem-vindo de volta.');await loadAll()}}catch(err){$('#authStatus').textContent=err.message||'Não foi possível autenticar.'}finally{$('#authSubmit').disabled=false}});
+async function signOut(){await client?.auth.signOut();session=null;setAuthUI();toast('Você saiu da conta.');await loadAll()}
+async function rows(table,order='created_at'){if(!client)return[];const {data,error}=await client.from(table).select('*').order(order,{ascending:false}).limit(30);if(error){console.warn(table,error.message);return[]}return data||[]}
+function renderList(id,items,fn){const el=$(id);el.innerHTML=items.length?items.map(fn).join(''):'<div class="data-entry"><p>Nenhum registro por enquanto. O primeiro pode ser seu.</p></div>'}
+const entry=(title,meta,desc)=>'<div class="data-entry"><b>'+esc(title)+'</b><small>'+esc(meta||'')+'</small><p>'+esc(desc||'')+'</p></div>';
+async function loadAll(){if(!client){['#guildList','#allianceList','#propertyList','#warList','#taskList','#marketList'].forEach(s=>$(s).innerHTML='<div class="data-entry"><p>Configure a conexão com o banco para ativar os registros.</p></div>');return}
+const [g,a,p,w,t,m]=await Promise.all([rows('kc_guilds'),rows('kc_alliances'),rows('kc_properties'),rows('kc_wars'),rows('kc_tasks'),rows('kc_market')]);
+renderList('#guildList',g,x=>entry(x.name,'ID '+x.id.slice(0,8)+' · '+fmt(x.created_at),x.description||'Guilda do Reino'));
+renderList('#allianceList',a,x=>entry('Pacto: '+(x.purpose||'aliança'),'STATUS '+x.status+' · '+fmt(x.created_at),x.terms||'Proposta registrada'));
+renderList('#propertyList',p,x=>entry(x.name,(x.kind==='public'?'TERRA PÚBLICA':'PROPRIEDADE PRIVADA')+' · '+fmt(x.created_at),x.location+' · '+(x.description||'')));
+renderList('#warList',w,x=>entry(x.title,x.status+' · '+fmt(x.created_at),(x.attacker_name||'Guilda')+' × '+(x.defender_name||'Guilda')+' · '+x.terms));
+renderList('#taskList',t,x=>entry(x.title,x.role+' · '+x.status,x.reward||'Tarefa comunitária'));
+renderList('#marketList',m,x=>entry(x.item,(x.kind==='offer'?'OFERTA':'PROCURA')+' · '+x.price+' Cobre (assado)',x.details||'Anúncio do mercado'));
+$('#guildCount').textContent=g.length;$('#landCount').textContent=p.length;$('#warCount').textContent=w.length}
+async function insert(table,payload){if(!client){toast('Banco de dados ainda não conectado.');return false}if(!session){toast('Entre na sua conta para continuar.');authOpen();return false}const {error}=await client.from(table).insert({...payload,created_by:session.user.id});if(error){toast(error.message||'Não foi possível salvar.');return false}toast('Registro publicado no Reino.');await loadAll();return true}
+const form=(id,table,make)=>$(id)?.addEventListener('submit',async e=>{e.preventDefault();if(!session){authOpen();toast('Entre na sua conta primeiro.');return}const f=new FormData(e.currentTarget),payload=make(Object.fromEntries(f.entries()));if(await insert(table,payload))e.currentTarget.reset()});
+form('#guildForm','kc_guilds',v=>({name:v.name.trim(),description:v.description.trim()}));
+form('#allianceForm','kc_alliances',v=>({guild_id:v.guild_id.trim(),partner_guild_id:v.partner_guild_id.trim(),purpose:v.purpose,terms:v.terms.trim(),status:'pending'}));
+form('#propertyForm','kc_properties',v=>({name:v.name.trim(),location:v.location.trim(),kind:v.kind,description:v.description.trim()}));
+form('#warForm','kc_wars',v=>({title:v.title.trim(),attacker_name:v.attacker.trim(),defender_name:v.defender.trim(),terms:v.terms.trim(),status:'declared'}));
+form('#taskForm','kc_tasks',v=>({title:v.title.trim(),role:v.role,reward:v.reward.trim(),status:'open'}));
+form('#marketForm','kc_market',v=>({item:v.item.trim(),kind:v.kind,price:Number(v.price),details:v.details.trim(),status:'active'}));
+$('#applicationForm').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget,d=new FormData(f),nick=String(d.get('playerName')).trim(),about=String(d.get('about')).trim();if(!/^[A-Za-z0-9_]{3,16}$/.test(nick)||!about){$('#formStatus').textContent='Confira o nick e a descrição.';return}if(!client){$('#formStatus').textContent='Inscrições indisponíveis: conexão do banco pendente.';return}const payload={minecraft_nick:nick,discord:String(d.get('discord')||'').trim()||null,about,status:'pending',rules_accepted:d.get('rulesAccepted')==='on'};const {error}=await client.from(cfg.applicationsTable||'applications').insert(payload);if(error){$('#formStatus').textContent=error.message;return}f.reset();$('#formStatus').textContent='Inscrição enviada! Aguarde a análise da equipe.'});
+async function init(){if(client){const {data}=await client.auth.getSession();session=data.session;client.auth.onAuthStateChange((_event,s)=>{session=s;setAuthUI();loadAll()})}setAuthUI();await loadAll();if(cfg.serverAddress){fetch('https://api.mcsrvstat.us/3/'+encodeURIComponent(cfg.serverAddress)).then(r=>r.json()).then(d=>{const e=$('#serverStatus');if(e)e.textContent=d.online?'ONLINE':'OFFLINE'}).catch(()=>{})}}
+init();
 })();
