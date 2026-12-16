@@ -1,39 +1,43 @@
 # KingdomCraft
 
-Site de apresentação e inscrição para a comunidade KingdomCraft (Minecraft Java).
+Portal da comunidade Minecraft Java: apresentação do mundo, regras, inscrições e painel comunitário.
 
-## Estrutura
+## O que está implementado
 
-- `index.html`: página do site.
-- `styles.css`: identidade visual responsiva.
-- `app.js`: navegação mobile, validação e envio das inscrições.
-- `config.js`: configuração pública do Supabase.
-- `assets/`: artes enviadas para o projeto.
-- `supabase/schema.sql`: tabela e políticas de segurança para inscrições.
-- `.github/workflows/pages.yml`: publicação pelo GitHub Pages.
+- Portal responsivo com identidade visual de reino medieval.
+- Regras do servidor: guildas em dupla/trio temporário, alianças, Livro das Guerras, Cobre (assado), propriedades privadas e públicas.
+- Cadastro e login por Supabase Auth.
+- Painéis para guildas, propostas de aliança, propriedades, guerras, tarefas e anúncios do mercado.
+- Inscrições de jogadores gravadas na tabela `applications` existente.
+- Listagens públicas com criação autenticada; Row Level Security no banco.
+- Publicação via GitHub Pages.
 
-## Ativar inscrições reais
+## Conectar o banco JogoPerfeito
 
-O formulário não grava dados localmente nem simula um envio. Para receber cadastros:
+O site está apontado para o projeto Supabase **JogoPerfeito** (`dzxkvtjcuuzpmncnyzlt`). A URL e a chave publicável (publishable) estão em `config.js`. Essa chave é feita para uso no navegador; nunca coloque uma chave `service_role` no repositório.
 
-1. Crie um projeto no Supabase.
-2. Abra o SQL Editor e execute `supabase/schema.sql`.
-3. Em Project Settings → API, copie a Project URL e a chave **anon/public**.
-4. Preencha `supabaseUrl` e `supabaseAnonKey` em `config.js`.
-5. Publique novamente o site.
+Para ativar os painéis comunitários, abra o projeto JogoPerfeito → SQL Editor e execute o arquivo:
 
-Use somente a chave anon/public no navegador. Nunca coloque a chave `service_role` neste repositório.
+`supabase/kingdomcraft-community.sql`
 
-As inscrições são criadas com status `pending`. A equipe pode consultar e analisar os registros pelo painel de tabela do Supabase. As políticas não permitem que visitantes leiam ou alterem inscrições.
+A migração é aditiva: cria tabelas `kc_*` e políticas próprias, sem apagar ou reescrever as tabelas e os dados existentes. A tabela de inscrições `applications` não é alterada.
 
-## Publicar no GitHub Pages
+Depois, em Authentication → Providers / URL Configuration, habilite Email e configure as URLs autorizadas para:
+- `https://luiki457.github.io`
+- `https://luiki457.github.io/KingdomCraft/`
 
-O workflow em `.github/workflows/pages.yml` publica os arquivos da raiz do repositório. No GitHub, abra **Settings → Pages**, escolha **GitHub Actions** como origem de publicação e aguarde a execução do workflow na branch `main`.
+Se a confirmação por e-mail estiver ativada, novos usuários precisam confirmar o endereço antes de entrar.
 
-A URL esperada é:
+## Observações importantes
 
-`https://luiki457.github.io/KingdomCraft/`
+- Os formulários comunitários exigem conta autenticada.
+- Os anúncios de mercado registram ofertas e pedidos em Cobre (assado); não movimentam itens dentro do Minecraft nem transferem saldo automaticamente.
+- O registro de propriedade é um livro administrativo do site. A proteção física da área ainda precisa ser aplicada no servidor Minecraft por plugins/comandos e pela equipe.
+- O Livro das Guerras registra declarações e termos; não inicia combates automaticamente.
+- O IP do servidor não foi inventado. Configure `serverAddress` em `config.js` quando o endereço definitivo estiver confirmado.
+- A equipe deve moderar alianças, tarefas, propriedades e conflitos. Não use o site como substituto de backups ou permissões dentro do servidor.
 
-## Informações do servidor
+## Publicar
 
-O site identifica a edição Java, conforme a definição do projeto. O endereço/IP e a versão exata do Minecraft não foram incluídos porque ainda não foram informados. O site também não promete disponibilidade 24 horas: isso depende do computador ou aparelho que hospeda o servidor e de o processo do Minecraft permanecer ativo.
+O GitHub Actions publica a raiz do repositório em:
+https://luiki457.github.io/KingdomCraft/
