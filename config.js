@@ -1,8 +1,7 @@
-// Configure o projeto Supabase aqui. Use somente a URL e a chave ANON pública.
-// Nunca coloque a service_role key neste arquivo.
+// Chaves publicáveis são próprias para o navegador. Nunca use service_role aqui.
 window.KINGDOM_CONFIG = {
-  supabaseUrl: '',
-  supabaseAnonKey: '',
-  serverAddress: '', // IP ou domínio do servidor Minecraft Java
+  supabaseUrl: 'https://dzxkvtjcuuzpmncnyzlt.supabase.co',
+  supabaseAnonKey: 'sb_publishable_SiOjeDmpp-Ku1OMf3hvw6w_4z6WmDkf',
+  serverAddress: '',
   applicationsTable: 'applications'
 };
