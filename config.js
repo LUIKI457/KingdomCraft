@@ -3,5 +3,6 @@
 window.KINGDOM_CONFIG = {
   supabaseUrl: '',
   supabaseAnonKey: '',
+  serverAddress: '', // IP ou domínio do servidor Minecraft Java
   applicationsTable: 'applications'
 };
